@@ -1,0 +1,17 @@
+{
+  "name": "@t3-claude-tunnel/tunnel",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": "./src/index.mjs",
+  "dependencies": {
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "@t3-claude-tunnel/protocol": "0.1.0",
+    "ws": "^8.18.0"
+  },
+  "optionalDependencies": {
+    "ssh2": "^1.17.0"
+  }
+}

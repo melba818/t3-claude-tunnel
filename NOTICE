@@ -1,0 +1,18 @@
+T3 Claude Tunnel (t3-claude-tunnel)
+Copyright 2026 T3 Claude Tunnel Contributors
+
+This project is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This project is an independent, streamlined derivative focused on connecting
+T3 Code (and other ACP-compatible editors) to a remote Claude Code instance
+with local command execution and MCP forwarding. It is not affiliated with,
+endorsed by, or sponsored by Anthropic. "Claude" and "Claude Code" are
+trademarks of Anthropic.
+
+Portions of the reverse execution tunnel, Windows/POSIX SSH hosting, local MCP
+hub, and ACP bridge are adapted from CC Desk Tunnel:
+- https://github.com/sun168567/cc-desk-tunnel
+- Copyright 2026 The CC Desk Tunnel authors, Apache License, Version 2.0.
+
+This repository drives, but does not contain or modify, Claude Code and the
+Claude Agent SDK (Anthropic), which remain under their own terms.

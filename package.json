@@ -1,0 +1,28 @@
+{
+  "name": "t3-claude-tunnel",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Lean remote Claude Code runner + reverse execution tunnel + T3 Code ACP bridge",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/protocol",
+    "packages/tunnel",
+    "packages/server",
+    "packages/cli"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --test-timeout=60000 test/*.test.ts test/*.test.mjs",
+    "server": "node packages/server/src/main.ts",
+    "t3ct": "node packages/cli/bin/t3ct.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.18.1",
+    "typescript": "^5.9.3"
+  }
+}

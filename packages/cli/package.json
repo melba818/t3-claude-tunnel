@@ -1,0 +1,16 @@
+{
+  "name": "@t3-claude-tunnel/cli",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Lean local daemon and T3 Code ACP bridge for t3-claude-tunnel",
+  "bin": {
+    "t3ct": "bin/t3ct.mjs"
+  },
+  "dependencies": {
+    "@t3-claude-tunnel/protocol": "0.1.0",
+    "@t3-claude-tunnel/tunnel": "0.1.0",
+    "ws": "^8.18.0"
+  }
+}

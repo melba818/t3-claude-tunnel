@@ -1,0 +1,19 @@
+services:
+  t3-claude-tunnel:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    container_name: t3-claude-tunnel
+    restart: unless-stopped
+    ports:
+      - "${T3CT_PORT:-8787}:8787"
+    environment:
+      T3CT_HOST: 0.0.0.0
+      T3CT_PORT: 8787
+      T3CT_DATA_DIR: /data/state
+      T3CT_TLS_CERT: ${T3CT_TLS_CERT:-}
+      T3CT_TLS_KEY: ${T3CT_TLS_KEY:-}
+      T3CT_AUTH_TOKEN: ${T3CT_AUTH_TOKEN:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - ./data:/data

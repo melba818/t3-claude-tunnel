@@ -1,0 +1,11 @@
+{
+  "name": "@t3-claude-tunnel/protocol",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "zod": "^4.0.0"
+  }
+}
