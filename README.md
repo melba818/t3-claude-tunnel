@@ -1,4 +1,4 @@
-# T3 Claude Tunnel (`t3ct`)
+﻿# T3 Claude Tunnel (`t3ct`)
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D24-brightgreen.svg)](https://nodejs.org)
@@ -55,7 +55,7 @@
 ### 1. 部署远端服务端（Linux VPS）
 
 ```bash
-git clone https://github.com/<your-user>/t3-claude-tunnel.git
+git clone https://github.com/melba818/t3-claude-tunnel.git
 cd t3-claude-tunnel/deploy/docker
 
 # 生成自签 TLS 证书与随机认证 Token（替换为你的 VPS 公网 IP）
@@ -76,7 +76,7 @@ chmod +x manage.sh
 要求 **Node.js >= 24**（Windows 10/11 可直接使用系统自带 OpenSSH，或通过 `T3CT_OPENSSH_DIR` 指定 Win32-OpenSSH 目录）。
 
 ```bash
-git clone https://github.com/<your-user>/t3-claude-tunnel.git
+git clone https://github.com/melba818/t3-claude-tunnel.git
 cd t3-claude-tunnel
 npm install
 
