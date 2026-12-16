@@ -15,5 +15,11 @@ services:
       T3CT_TLS_KEY: ${T3CT_TLS_KEY:-}
       T3CT_AUTH_TOKEN: ${T3CT_AUTH_TOKEN:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Optional: route Claude Code's outbound traffic through a fixed egress node.
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-127.0.0.1,localhost,::1}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./data:/data

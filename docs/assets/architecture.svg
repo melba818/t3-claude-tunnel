@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="620" viewBox="0 0 1280 620" role="img" aria-label="t3-claude-tunnel architecture">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b0f1a"/>
+      <stop offset="1" stop-color="#161027"/>
+    </linearGradient>
+    <linearGradient id="local" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0c4a6e" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#0f172a" stop-opacity="0.55"/>
+    </linearGradient>
+    <linearGradient id="remote" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#701a75" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#0f172a" stop-opacity="0.55"/>
+    </linearGradient>
+    <linearGradient id="cloud" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#14532d" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#0f172a" stop-opacity="0.55"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#ffffff" stroke-opacity="0.04"/>
+    </pattern>
+    <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#a78bfa"/>
+    </marker>
+    <marker id="arrg" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#4ade80"/>
+    </marker>
+    <style>
+      .t { font-family: 'Segoe UI','SF Pro Display','Helvetica Neue',Arial,sans-serif; }
+      .m { font-family: 'JetBrains Mono','Cascadia Code',Consolas,monospace; }
+      .h { font-size: 18px; font-weight: 700; }
+      .box { fill: #0f172a; stroke-width: 1.8; rx: 10; }
+      .lbl { font-size: 14px; fill: #e2e8f0; font-weight: 600; }
+      .sub { font-size: 12px; fill: #94a3b8; }
+      .flow { stroke-dasharray: 8 10; animation: dash 1s linear infinite; }
+      .flowr { stroke-dasharray: 8 10; animation: dash 1s linear infinite reverse; }
+      @keyframes dash { to { stroke-dashoffset: -36; } }
+    </style>
+  </defs>
+
+  <rect width="1280" height="620" rx="22" fill="url(#bg)"/>
+  <rect width="1280" height="620" rx="22" fill="url(#grid)"/>
+
+  <!-- LOCAL -->
+  <rect x="30" y="40" width="400" height="470" rx="18" fill="url(#local)" stroke="#38bdf8" stroke-opacity="0.7" stroke-width="2"/>
+  <text class="t h" x="56" y="74" fill="#7dd3fc">YOUR MACHINE</text>
+  <text class="t sub" x="56" y="94">Windows / macOS / Linux  ·  code &amp; secrets stay here</text>
+
+  <rect class="box" rx="10" x="60" y="118" width="340" height="62" stroke="#38bdf8"/>
+  <text class="t lbl" x="80" y="144">T3 Code / any ACP editor</text>
+  <text class="t sub" x="80" y="164">sessions · approvals · plans · diffs</text>
+
+  <rect class="box" rx="10" x="60" y="210" width="340" height="62" stroke="#38bdf8"/>
+  <text class="m lbl" x="80" y="236">t3ct acp</text>
+  <text class="t sub" x="80" y="256">ACP stdio server · models/seq cache · 50 ms debounce</text>
+
+  <rect class="box" rx="10" x="60" y="302" width="340" height="62" stroke="#a78bfa"/>
+  <text class="m lbl" x="80" y="328">Local Mux  127.0.0.1</text>
+  <text class="t sub" x="80" y="348">warm pool 3-8 conns · ~10 ms handshake · fastLoad</text>
+
+  <rect class="box" rx="10" x="60" y="394" width="340" height="92" stroke="#a78bfa"/>
+  <text class="m lbl" x="80" y="420">t3ct online</text>
+  <text class="t sub" x="80" y="440">outbound-only reverse tunnel · no inbound port</text>
+  <text class="t sub" x="80" y="458">local SSH host (files + shell)  ·  SessionMcpHub</text>
+  <text class="t sub" x="80" y="474">editor MCP: stdio / http / sse, creds never leave</text>
+
+  <path d="M230 180V210" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+  <path d="M230 272V302" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+  <path d="M230 364V394" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- TUNNEL -->
+  <rect x="470" y="190" width="330" height="170" rx="16" fill="#0f172a" fill-opacity="0.6" stroke="#a78bfa" stroke-opacity="0.6" stroke-dasharray="4 6"/>
+  <text class="t h" x="635" y="222" text-anchor="middle" fill="#c4b5fd">ENCRYPTED REVERSE TUNNEL</text>
+  <path d="M400 440 C 470 440, 470 270, 540 270" fill="none" stroke="#a78bfa" stroke-width="2.5" class="flow"/>
+  <path d="M540 270 H730" fill="none" stroke="#a78bfa" stroke-width="3" class="flow"/>
+  <path d="M730 300 H540" fill="none" stroke="#f0abfc" stroke-width="3" class="flowr"/>
+  <path d="M730 270 C 800 270, 800 270, 860 270" fill="none" stroke="#a78bfa" stroke-width="2.5" class="flow" marker-end="url(#arr)"/>
+  <text class="m sub" x="635" y="256" text-anchor="middle">WSS control  +  HTTP/2 carrier</text>
+  <text class="m sub" x="635" y="328" text-anchor="middle">TLS fingerprint pinned · token auth</text>
+  <text class="t sub" x="635" y="348" text-anchor="middle">tool calls run on YOUR machine</text>
+
+  <!-- REMOTE -->
+  <rect x="850" y="40" width="400" height="300" rx="18" fill="url(#remote)" stroke="#e879f9" stroke-opacity="0.7" stroke-width="2"/>
+  <text class="t h" x="876" y="74" fill="#f0abfc">REMOTE SERVER</text>
+  <text class="t sub" x="876" y="94">Linux VPS (e.g. US region)  ·  Docker</text>
+
+  <rect class="box" rx="10" x="880" y="118" width="340" height="52" stroke="#e879f9"/>
+  <text class="m lbl" x="900" y="141">packages/server</text>
+  <text class="t sub" x="900" y="159">WSS control · session / approval / stream events</text>
+
+  <rect class="box" rx="10" x="880" y="186" width="340" height="52" stroke="#e879f9"/>
+  <text class="m lbl" x="900" y="209">Claude Agent SDK</text>
+  <text class="t sub" x="900" y="227">official runtime · tools proxied via loopback SSH/MCP</text>
+
+  <rect class="box" rx="10" x="880" y="254" width="340" height="62" stroke="#e879f9"/>
+  <text class="m lbl" x="900" y="277">SQLite (node:sqlite)</text>
+  <text class="t sub" x="900" y="297">sessions · event log · token &amp; cost ledger</text>
+
+  <path d="M1050 170V186" stroke="#e879f9" stroke-width="2"/>
+  <path d="M1050 238V254" stroke="#e879f9" stroke-width="2"/>
+
+  <!-- EGRESS -->
+  <rect x="850" y="380" width="400" height="130" rx="18" fill="url(#cloud)" stroke="#4ade80" stroke-opacity="0.7" stroke-width="2"/>
+  <text class="t h" x="876" y="412" fill="#86efac">STABLE EGRESS (optional)</text>
+  <text class="t sub" x="876" y="432">one fixed exit IP, e.g. proxy node on Google Cloud</text>
+  <text class="m lbl" x="876" y="466">HTTPS_PROXY ─► egress node ─► Anthropic API</text>
+  <text class="t sub" x="876" y="490">the only machine that talks to the model API</text>
+
+  <path d="M1050 316V380" stroke="#4ade80" stroke-width="2.5" class="flow" marker-end="url(#arrg)"/>
+
+  <!-- footer legend -->
+  <g class="t" font-size="13" fill="#94a3b8">
+    <text x="30" y="552">①  Editor talks ACP over stdio to t3ct acp.</text>
+    <text x="30" y="574">②  t3ct online dials OUT to the server; Claude's tool calls come back through that tunnel and run locally.</text>
+    <text x="30" y="596">③  Only the server (via a single fixed egress IP) ever contacts the model API - your laptop never does.</text>
+  </g>
+</svg>
