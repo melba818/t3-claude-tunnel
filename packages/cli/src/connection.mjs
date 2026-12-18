@@ -1,12 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { hostname } from 'node:os';
-import { dirname } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
 import { MAX_FRAME_BYTES, PROTOCOL_VERSION } from '@t3-claude-tunnel/protocol';
 import { openBridge } from '@t3-claude-tunnel/tunnel';
+import { readSeqCacheFile, writeSeqCacheMerged } from './config.mjs';
 import { components } from './runtime.mjs';
 
 export function proxyFor(url, env = process.env) {
@@ -47,32 +46,25 @@ export async function createLocalMux(seqCachePath, options = {}) {
   const server = createServer();
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES });
   const slots = [];
-  const seqCache = new Map();
-
-  if (seqCachePath) {
-    try {
-      const saved = JSON.parse(readFileSync(seqCachePath, 'utf8'));
-      if (saved && typeof saved === 'object') {
-        for (const [k, v] of Object.entries(saved)) {
-          if (Number.isInteger(v) && v >= 0) seqCache.set(k, v);
-        }
-      }
-    } catch {}
-  }
+  const seqCache = readSeqCacheFile(seqCachePath);
 
   let seqSaveTimer;
   const flushSeqCache = () => {
     if (!seqCachePath) return;
     try {
-      const entries = [...seqCache.entries()].slice(-500);
-      mkdirSync(dirname(seqCachePath), { recursive: true, mode: 0o700 });
-      writeFileSync(seqCachePath, JSON.stringify(Object.fromEntries(entries)), { mode: 0o600 });
+      while (seqCache.size > 500) {
+        const oldest = seqCache.keys().next().value;
+        if (oldest === undefined) break;
+        seqCache.delete(oldest);
+      }
+      writeSeqCacheMerged(seqCachePath, seqCache, { maxEntries: 500 });
     } catch {}
   };
 
   const recordSeq = (sid, seq) => {
-    if (typeof sid !== 'string' || !sid || !Number.isInteger(seq) || seq < 0) return;
+    if (typeof sid !== 'string' || !sid || !Number.isInteger(seq) || seq <= 1) return;
     if ((seqCache.get(sid) ?? -1) >= seq) return;
+    seqCache.delete(sid);
     seqCache.set(sid, seq);
     if (!seqSaveTimer) {
       seqSaveTimer = setTimeout(() => {
@@ -159,18 +151,28 @@ export async function createLocalMux(seqCachePath, options = {}) {
       trimTimer: undefined,
     };
     const onMessage = (message) => {
-      if (message.type === 'session.event' && typeof message.event?.sequence === 'number')
-        recordSeq(message.event.sessionId, message.event.sequence);
-      else if (message.type === 'session.snapshot') {
+      if (message.type === 'session.snapshot') {
         const sid = message.session?.id;
         if (sid) slot.activeSubscribedSession = sid;
-        if (sid && typeof message.lastSequence === 'number') recordSeq(sid, message.lastSequence);
       } else if (message.type === 'session.history.part' && message.last && message.sessionId)
         slot.activeSubscribedSession = message.sessionId;
       else if (message.type === 'response' && message.ok && message.sessionId)
         slot.activeSubscribedSession = message.sessionId;
       const ws = slot.client;
-      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        if (message.type === 'session.event' && message.event?.sessionId === slot.activeSubscribedSession) {
+          slot.activeSubscribedSession = null;
+        }
+        return;
+      }
+      if (message.type === 'session.event' && typeof message.event?.sequence === 'number')
+        recordSeq(message.event.sessionId, message.event.sequence);
+      else if (
+        message.type === 'session.snapshot' &&
+        message.session?.id &&
+        typeof message.lastSequence === 'number'
+      )
+        recordSeq(message.session.id, message.lastSequence);
       ws.send(JSON.stringify(message));
     };
     const onEnd = () => {
@@ -351,7 +353,7 @@ export async function createLocalMux(seqCachePath, options = {}) {
           return;
         }
         slot.activeSubscribedSession = null;
-        if (fastLoad && !msg.afterSequence) {
+        if (fastLoad && !msg.afterSequence && !liveSession?.activeRun) {
           const knownSeq = seqCache.get(msg.sessionId);
           if (knownSeq > 0) msg.afterSequence = knownSeq;
         }

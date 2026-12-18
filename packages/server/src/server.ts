@@ -78,6 +78,7 @@ export class TunnelServer {
   private runs = new Map<string, LiveRun>(); // sessionId -> LiveRun
   private sessionMcps = new Map<string, SessionMcpRegistration>(); // sessionId -> reg
   private heartbeat: ReturnType<typeof setInterval>;
+  private pruneTimer: ReturnType<typeof setInterval>;
 
   constructor(config: ServerConfig, options: { store?: Store; runner?: Runner } = {}) {
     this.config = config;
@@ -93,6 +94,11 @@ export class TunnelServer {
       }
     }, 25_000);
     this.heartbeat.unref?.();
+    this.store.pruneEmptyProbeSessions();
+    this.pruneTimer = setInterval(() => {
+      this.store.pruneEmptyProbeSessions(24 * 60 * 60 * 1000, new Set(this.runs.keys()));
+    }, 60 * 60 * 1000);
+    this.pruneTimer.unref?.();
   }
 
   handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
@@ -627,6 +633,7 @@ export class TunnelServer {
 
   async close() {
     clearInterval(this.heartbeat);
+    clearInterval(this.pruneTimer);
     for (const run of this.runs.values()) {
       run.controller.abort();
       for (const pending of run.approvals.values()) pending.resolve({ allowed: false });

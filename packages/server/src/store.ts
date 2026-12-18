@@ -177,6 +177,35 @@ export class Store {
     return Number(res.changes) > 0;
   }
 
+  // Removes stale auto-titled probe sessions (e.g. periodic editor health checks) that never
+  // received a user message and are older than maxAgeMs, keeping `ready` frames lean over time.
+  pruneEmptyProbeSessions(
+    maxAgeMs = 24 * 60 * 60 * 1000,
+    excludeIds?: ReadonlySet<string>,
+  ): number {
+    const cutoff = new Date(Date.now() - Math.max(0, maxAgeMs)).toISOString();
+    const candidates = this.db
+      .prepare(
+        `SELECT s.id
+         FROM sessions s
+         WHERE s.auto_title = 1
+           AND s.updated_at < ?
+           AND NOT EXISTS (
+             SELECT 1 FROM events e
+             WHERE e.session_id = s.id
+               AND json_extract(e.payload, '$.type') = 'message.user'
+           )`,
+      )
+      .all(cutoff) as { id: string }[];
+    let removed = 0;
+    const del = this.db.prepare('DELETE FROM sessions WHERE id = ?');
+    for (const row of candidates) {
+      if (excludeIds?.has(row.id)) continue;
+      removed += Number(del.run(row.id).changes);
+    }
+    return removed;
+  }
+
   lastSequence(sessionId: string): number {
     const row = this.db
       .prepare('SELECT COALESCE(MAX(sequence), 0) AS seq FROM events WHERE session_id = ?')

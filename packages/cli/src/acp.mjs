@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { MESSAGE_LIMIT, TaskList, terminalStatuses, toolPictures } from '@t3-claude-tunnel/protocol';
 import { AcpMcps } from './acp-mcp.mjs';
 import { Follow, catchUp, findSession, questionsOf } from './agent.mjs';
+import { atomicWriteJson, readSeqCacheFile, writeSeqCacheMerged } from './config.mjs';
 
 export const ACP_VERSION = 1;
 
@@ -392,31 +393,18 @@ export async function serveAcp(context, { input = process.stdin, output = proces
   const saveModelsCache = (list) => {
     if (!modelsCachePath || !Array.isArray(list) || !list.length) return;
     try {
-      mkdirSync(dirname(modelsCachePath), { recursive: true, mode: 0o700 });
-      writeFileSync(modelsCachePath, JSON.stringify(list), { mode: 0o600 });
+      atomicWriteJson(modelsCachePath, list);
     } catch {}
   };
 
   const readCachedSeq = (sid) => {
     if (!seqCachePath || !sid) return 0;
-    try {
-      const val = JSON.parse(readFileSync(seqCachePath, 'utf8'))?.[sid];
-      return Number.isInteger(val) && val > 0 ? val : 0;
-    } catch {
-      return 0;
-    }
+    return readSeqCacheFile(seqCachePath).get(sid) ?? 0;
   };
   const saveCachedSeq = (sid, seq) => {
-    if (!seqCachePath || !sid || !Number.isInteger(seq) || seq < 0) return;
+    if (!seqCachePath || !sid || !Number.isInteger(seq) || seq <= 1) return;
     try {
-      let data = {};
-      try {
-        data = JSON.parse(readFileSync(seqCachePath, 'utf8')) || {};
-      } catch {}
-      if ((data[sid] ?? -1) >= seq) return;
-      data[sid] = seq;
-      mkdirSync(dirname(seqCachePath), { recursive: true, mode: 0o700 });
-      writeFileSync(seqCachePath, JSON.stringify(data), { mode: 0o600 });
+      writeSeqCacheMerged(seqCachePath, [[sid, seq]], { maxEntries: 500 });
     } catch {}
   };
   const logTiming = (line) => {
@@ -650,99 +638,107 @@ export async function serveAcp(context, { input = process.stdin, output = proces
     }
   }
 
-  async function permission(served, approvalId) {
+  function permission(served, approvalId) {
+    const existing = served.askingApprovals?.get(approvalId);
+    if (existing) return existing;
     const approval = served.follow.pending();
-    if (!approval || approval.approvalId !== approvalId) return;
-    if (approval.kind === 'question') {
-      const questions = questionsOf(served.follow.tools.get(approval.toolId)?.input);
-      const form = canElicitForm ? questionForm(questions) : undefined;
-      let filled;
-      if (form) {
-        try {
-          filled = await ask('elicitation/create', {
-            sessionId: served.id,
-            toolCallId: approval.toolId,
-            mode: 'form',
-            ...form,
-            _meta: { 'cognition.ai/allowOther': true },
+    if (!approval || approval.approvalId !== approvalId) return Promise.resolve();
+    const run = (async () => {
+      if (approval.kind === 'question') {
+        const questions = questionsOf(served.follow.tools.get(approval.toolId)?.input);
+        const form = canElicitForm ? questionForm(questions) : undefined;
+        let filled;
+        if (form) {
+          try {
+            filled = await ask('elicitation/create', {
+              sessionId: served.id,
+              toolCallId: approval.toolId,
+              mode: 'form',
+              ...form,
+              _meta: { 'cognition.ai/allowOther': true },
+            });
+          } catch {}
+        }
+        if (
+          form &&
+          (!served.follow.approvals.has(approvalId) || served.cancelledRunId === approval.runId)
+        )
+          return;
+        const answers = filled?.action === 'accept' ? answersOf(questions, filled.content) : undefined;
+        if (!filled || (filled.action === 'accept' && !answers)) {
+          served.question = true;
+          notify(served.id, {
+            sessionUpdate: 'agent_message_chunk',
+            content: textBlock(
+              `\n\n${approval.questions
+                .map(
+                  (item, index) =>
+                    `${index + 1}. ${item.question}${item.options.length ? ` (${item.options.join(' / ')})` : ''}`,
+                )
+                .join('\n')}\n\nReply with your answer to continue.`,
+            ),
           });
-        } catch {}
-      }
-      if (
-        form &&
-        (!served.follow.approvals.has(approvalId) || served.cancelledRunId === approval.runId)
-      )
-        return;
-      const answers = filled?.action === 'accept' ? answersOf(questions, filled.content) : undefined;
-      if (!filled || (filled.action === 'accept' && !answers)) {
-        served.question = true;
-        notify(served.id, {
-          sessionUpdate: 'agent_message_chunk',
-          content: textBlock(
-            `\n\n${approval.questions
-              .map(
-                (item, index) =>
-                  `${index + 1}. ${item.question}${item.options.length ? ` (${item.options.join(' / ')})` : ''}`,
-              )
-              .join('\n')}\n\nReply with your answer to continue.`,
-          ),
-        });
-        served.wake?.();
+          served.wake?.();
+          return;
+        }
+        await (await connected())
+          .request({
+            type: 'approval.reply',
+            sessionId: served.id,
+            runId: approval.runId,
+            approvalId,
+            allowed: !!answers,
+            ...(answers ? { answers } : {}),
+          })
+          .catch(() => {});
         return;
       }
+
+      const plan = approval.kind === 'plan';
+      const permOptions = plan
+        ? [
+            { optionId: 'auto', name: 'Approve (Auto)', kind: 'allow_once' },
+            { optionId: 'acceptEdits', name: 'Approve (Accept Edits)', kind: 'allow_once' },
+            { optionId: 'default', name: 'Approve (Ask)', kind: 'allow_once' },
+            { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
+          ]
+        : [
+            { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+            { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
+          ];
+      const tool = served.follow.tools.get(approval.toolId);
+      let outcome;
+      try {
+        ({ outcome } = await ask('session/request_permission', {
+          sessionId: served.id,
+          toolCall: {
+            toolCallId: approval.toolId,
+            ...toolCall(tool?.name ?? '', tool?.input),
+            status: 'pending',
+            ...(plan ? { content: [{ type: 'content', content: textBlock(approval.plan) }] } : {}),
+          },
+          options: permOptions,
+        }));
+      } catch {
+        return;
+      }
+      if (outcome?.outcome !== 'selected' || !served.follow.approvals.has(approvalId)) return;
+      const allowed = outcome.optionId !== 'reject';
       await (await connected())
         .request({
           type: 'approval.reply',
           sessionId: served.id,
           runId: approval.runId,
           approvalId,
-          allowed: !!answers,
-          ...(answers ? { answers } : {}),
+          allowed,
+          ...(plan && allowed ? { plan: { mode: outcome.optionId } } : {}),
         })
         .catch(() => {});
-      return;
-    }
-
-    const plan = approval.kind === 'plan';
-    const permOptions = plan
-      ? [
-          { optionId: 'auto', name: 'Approve (Auto)', kind: 'allow_once' },
-          { optionId: 'acceptEdits', name: 'Approve (Accept Edits)', kind: 'allow_once' },
-          { optionId: 'default', name: 'Approve (Ask)', kind: 'allow_once' },
-          { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
-        ]
-      : [
-          { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
-          { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
-        ];
-    const tool = served.follow.tools.get(approval.toolId);
-    let outcome;
-    try {
-      ({ outcome } = await ask('session/request_permission', {
-        sessionId: served.id,
-        toolCall: {
-          toolCallId: approval.toolId,
-          ...toolCall(tool?.name ?? '', tool?.input),
-          status: 'pending',
-          ...(plan ? { content: [{ type: 'content', content: textBlock(approval.plan) }] } : {}),
-        },
-        options: permOptions,
-      }));
-    } catch {
-      return;
-    }
-    if (outcome?.outcome !== 'selected' || !served.follow.approvals.has(approvalId)) return;
-    const allowed = outcome.optionId !== 'reject';
-    await (await connected())
-      .request({
-        type: 'approval.reply',
-        sessionId: served.id,
-        runId: approval.runId,
-        approvalId,
-        allowed,
-        ...(plan && allowed ? { plan: { mode: outcome.optionId } } : {}),
-      })
-      .catch(() => {});
+    })().finally(() => {
+      if (served.askingApprovals?.get(approvalId) === run) served.askingApprovals.delete(approvalId);
+    });
+    served.askingApprovals?.set(approvalId, run);
+    return run;
   }
 
   function served(sessionId) {
@@ -757,6 +753,7 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       id: session.id,
       follow: new Follow(session.id),
       streamed: new Set(),
+      askingApprovals: new Map(),
       tasks: new TaskList(),
       question: false,
       wake: undefined,
@@ -932,22 +929,56 @@ export async function serveAcp(context, { input = process.stdin, output = proces
       const session = findSession([...made.sessions.values()], sessionId);
       const entry = serve(session);
       const cachedSeq = readCachedSeq(sessionId);
-      const snapshot = await catchUp(
+      const hasActiveRun = Boolean(session?.activeRun);
+      const needsApprovalHistory = session?.activeRun?.status === 'awaiting_approval';
+      let snapshot = await catchUp(
         made,
         entry.follow,
-        (event, live) => translate(entry, event.payload, live),
-        { afterSequence: cachedSeq, fastLoad: !!made.mux },
+        (event, live) => {
+          if (live || event.sequence > cachedSeq) translate(entry, event.payload, live);
+        },
+        {
+          afterSequence: needsApprovalHistory ? 0 : cachedSeq,
+          fastLoad: !!made.mux && !hasActiveRun,
+        },
       );
+      if (
+        !needsApprovalHistory &&
+        snapshot?.session?.activeRun?.status === 'awaiting_approval' &&
+        !entry.follow.pending()
+      ) {
+        const rebuilt = new Follow(session.id);
+        snapshot = await catchUp(
+          made,
+          rebuilt,
+          (event, live) => {
+            if (live || event.sequence > cachedSeq) translate(entry, event.payload, live);
+          },
+          { afterSequence: 0, fastLoad: false },
+        );
+        entry.follow = rebuilt;
+      }
       if (typeof snapshot?.lastSequence === 'number') saveCachedSeq(sessionId, snapshot.lastSequence);
       if (snapshot?.session) chosen(entry, snapshot.session);
       if (sessions.get(session.id) === entry) {
         await mcps.replace(made, session, mcpServers, cwd ?? process.cwd());
       }
+      const pendingApproval = entry.follow.pending();
       logTiming(
-        `session/load total=${Date.now() - t0}ms conn=${tConn}ms mux=${!!made.mux} afterSeq=${cachedSeq} events=${snapshot?.events?.length ?? 0} fast=${!!snapshot?._fast}`,
+        `session/load total=${Date.now() - t0}ms conn=${tConn}ms mux=${!!made.mux} afterSeq=${cachedSeq} events=${snapshot?.events?.length ?? 0} fast=${!!snapshot?._fast} active=${!!(hasActiveRun || snapshot?.session?.activeRun)} pendingApproval=${!!pendingApproval}`,
       );
       entry.open = true;
       void costed(entry);
+      if (pendingApproval) {
+        setImmediate(() => {
+          if (
+            sessions.get(session.id) === entry &&
+            entry.follow.pending()?.approvalId === pendingApproval.approvalId
+          ) {
+            void permission(entry, pendingApproval.approvalId).catch(() => {});
+          }
+        });
+      }
       return { modes: modes(entry.mode), configOptions: options(entry) };
     },
 
@@ -1029,7 +1060,45 @@ export async function serveAcp(context, { input = process.stdin, output = proces
         approvals: entry.follow.approvals,
         seen: entry.follow.seen,
       });
-      await made.request({ type: 'message.send', sessionId, text: words, requestId: messageId });
+
+      // If an earlier run is still awaiting approval after reconnect, forward it now and wait for
+      // the active run to clear before retrying if the server rejects concurrent message.send with `busy`.
+      const prePending = entry.follow.pending();
+      if (prePending) void permission(entry, prePending.approvalId).catch(() => {});
+
+      for (;;) {
+        try {
+          await made.request({ type: 'message.send', sessionId, text: words, requestId: messageId });
+          break;
+        } catch (error) {
+          if (error?.code !== 'busy') throw error;
+          const pendingNow = entry.follow.pending();
+          if (pendingNow) void permission(entry, pendingNow.approvalId).catch(() => {});
+          const active = service?.sessions.get(sessionId)?.activeRun;
+          if (!active) continue;
+          if (entry.cancelledRunId && entry.cancelledRunId === active.id) {
+            entry.counting = undefined;
+            return { stopReason: 'cancelled' };
+          }
+          await new Promise((resolve) => {
+            const done = () => {
+              made?.off('end', done);
+              resolve();
+            };
+            entry.wake = done;
+            if (!made || made.ended || !service?.sessions.get(sessionId)?.activeRun) done();
+            else made.once('end', done);
+          });
+          entry.wake = undefined;
+          if (!service || service.ended) {
+            made = await connected({ id: sessionId });
+            await catchUp(made, entry.follow, (event) => translate(entry, event.payload, true));
+          }
+        }
+      }
+
+      const postPending = entry.follow.pending();
+      if (postPending) void permission(entry, postPending.approvalId).catch(() => {});
       const stopReason = await turn(entry);
       const usage = stopReason === 'end_turn' ? await counted(entry) : undefined;
       entry.counting = undefined;
